@@ -1,0 +1,30 @@
+Inputs: TrendPeriod(50), BarsIn(24), sl(2000), mult(3);
+Variables: FirstCandleOpen(0), FirstCandleClose(0), IsBullish(false), TradeToday(false), TrendEMA(0);
+
+if Date <> Date[1] then begin
+    TradeToday = false;
+    IsBullish = false;
+end;
+
+TrendEMA = XAverage(Close, TrendPeriod);
+
+if Time = 845 and not TradeToday then begin
+    FirstCandleOpen = Open;
+    FirstCandleClose = Close;
+    IsBullish = (FirstCandleClose > FirstCandleOpen) and (Close > TrendEMA);
+end;
+
+if IsBullish and not TradeToday and Time >= 830 and Time <= 1430 then begin
+    Buy("EN_L") 1 contracts next bar at market;
+    TradeToday = true;
+end;
+
+if MarketPosition = 1 and BarsSinceEntry >= BarsIn then
+    Sell("SIG_L") next bar at market;
+
+if MarketPosition = 1 and Time >= 1455 then
+    Sell("EOD_L") next bar at market;
+
+SetStopLoss(sl);
+SetProfitTarget(sl * mult);
+SetExitOnClose;

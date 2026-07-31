@@ -1,0 +1,191 @@
+{
+================================================================
+  PIPELINE TRADE LOGGER v5.0 — Template for Claude Code Agents
+  
+  APPROACH: Keep the original strategy code AS-IS.
+  Do NOT abstract entries through EntrySignal or Param.
+  Just bolt on the CSV logger below the strategy.
+  
+  RULES FOR AGENTS:
+  1. Take the original strategy code exactly as written
+  2. Keep all original Inputs, Variables, entry/exit logic
+  3. Add ExportPath to Inputs
+  4. Add logger Variables (prefixed with i_)
+  5. Rename Buy/Sell order tags to: EN_L, EN_S, EOD_L, EOD_S
+  6. Set i_EODFlag = true BEFORE any EOD exit order
+  7. Force "1 contracts" on all Buy/SellShort orders
+  8. Paste the LOGGER BLOCK at the bottom
+  9. In FileAppend, map up to 4 optimized inputs to Val1..Val4
+  10. Keep SetStopLoss/SetProfitTarget/SetExitOnClose if present
+  
+  DO NOT:
+  - Remove or rewrite entry/exit logic
+  - Convert dollar stops to points or vice versa
+  - Add extra filters (Trade_Start, Last_Entry) unless original has them
+  - Use EntrySignal abstraction
+  
+  CSV FORMAT (no header):
+  ComboID, Val1, Val2, Val3, Val4,
+  Entry_dt, Exit_dt, Direction, PnL, MAE, MFE,
+  ExitReason, Contracts
+  
+  ComboID = Val1_Val2_Val3_Val4
+  Date format: YYYMMDD (YYY = year - 1900)
+  Time format: HHMM
+  PnL, MAE, MFE in dollars (with commission + slippage)
+  Contracts = always 1
+================================================================
+}
+
+// ═══════════════════════════════════════════════════════════════
+// EXAMPLE: Strategy 65 — 845 Bullish Candle + EMA Trend
+//
+// Original code:
+//   Inputs: TrendPeriod(50), sl(2000), mult(3);
+//   Variables: TradeToday(false), TrendEMA(0), IsBullish(false);
+//   ... entry/exit logic ...
+//   SetStopLoss(sl);
+//   SetProfitTarget(sl * mult);
+//
+// What agent does:
+//   1. Copies all Inputs, adds ExportPath
+//   2. Copies all Variables, adds logger variables
+//   3. Copies strategy logic as-is
+//   4. Renames order tags, adds i_EODFlag before EOD exits
+//   5. Forces 1 contracts
+//   6. Pastes logger block at bottom
+//   7. Maps: Val1=TrendPeriod, Val2=sl, Val3=mult, Val4=0
+// ═══════════════════════════════════════════════════════════════
+
+// ────────────────────────────────────────────
+// INPUTS: original + ExportPath
+// ────────────────────────────────────────────
+
+Inputs:
+    TrendPeriod(50),
+    sl(2000),
+    mult(3);
+
+Inputs:
+    ExportPath("C:\TradeLog.csv");
+
+// ────────────────────────────────────────────
+// VARIABLES: original + logger (i_ prefix)
+// ────────────────────────────────────────────
+
+Variables:
+    TradeToday(false),
+    TrendEMA(0),
+    IsBullish(false);
+
+Variables:
+    i_EntryDate(0),
+    i_EntryTime(0),
+    i_Direction(""),
+    i_Contracts(0),
+    i_MAE(0),
+    i_MFE(0),
+    i_PrevMP(0),
+    i_PrevNetProfit(0),
+    i_TradePnL(0),
+    i_ExitReason(""),
+    i_EODFlag(false);
+
+// ────────────────────────────────────────────
+// STRATEGY LOGIC (original, untouched)
+// ────────────────────────────────────────────
+
+if Date <> Date[1] then begin
+    TradeToday = false;
+    IsBullish = false;
+end;
+
+TrendEMA = XAverage(Close, TrendPeriod);
+
+if Time = 845 and not TradeToday then
+    IsBullish = (Close > Open) and (Close > TrendEMA);
+
+if IsBullish and not TradeToday then begin
+    Buy("EN_L") 1 contracts next bar at market;
+    TradeToday = true;
+end;
+
+if MarketPosition = 1 and Time >= 1455 then begin
+    i_EODFlag = true;
+    Sell("EOD_L") next bar at market;
+end;
+
+SetStopLoss(sl);
+SetProfitTarget(sl * mult);
+SetExitOnClose;
+
+// ────────────────────────────────────────────
+// >>>  LOGGER BLOCK — paste as-is below strategy
+// >>>  Only edit FileAppend Val1..Val4 mapping
+// ────────────────────────────────────────────
+
+// Track position open
+If MarketPosition <> 0 and i_PrevMP = 0 then begin
+    i_EntryDate  = Date;
+    i_EntryTime  = Time;
+    i_Contracts  = CurrentContracts;
+    i_EODFlag    = false;
+    If MarketPosition = 1 then
+        i_Direction = "Long"
+    else
+        i_Direction = "Short";
+end;
+
+// Update MAE / MFE
+If MarketPosition <> 0 then begin
+    i_MFE = MaxPositionProfit;
+    i_MAE = MaxPositionLoss;
+end;
+
+// Log closed trade
+If MarketPosition = 0 and i_PrevMP <> 0 then begin
+
+    i_TradePnL = NetProfit - i_PrevNetProfit;
+
+    // Exit reason detection
+    If i_EODFlag then
+        i_ExitReason = "EOD"
+    else begin
+        // Compare PnL to TP/SL dollar targets
+        // Adjust these to match your strategy's TP and SL values:
+        //   TP target = positive dollar amount (e.g. sl * mult)
+        //   SL target = positive dollar amount (e.g. sl)
+        // If no TP/SL, just set i_ExitReason = "EOD"
+        If AbsValue(i_TradePnL - (sl * mult)) <
+           AbsValue(i_TradePnL + sl) then
+            i_ExitReason = "TP"
+        else
+            i_ExitReason = "SL";
+    end;
+
+    // ── CSV MAPPING ──────────────────────────
+    // Map your optimized inputs to Val1..Val4
+    // Unused slots = 0
+    // This is the ONLY part agents customize per strategy
+    
+    FileAppend(ExportPath,
+        NumToStr(TrendPeriod, 2) + "_" + NumToStr(sl, 2) + "_" +
+            NumToStr(mult, 2) + "_0," +
+        NumToStr(TrendPeriod, 2) + "," +
+        NumToStr(sl, 2) + "," +
+        NumToStr(mult, 2) + "," +
+        "0," +
+        NumToStr(i_EntryDate, 0) + " " + NumToStr(i_EntryTime, 0) + "," +
+        NumToStr(Date, 0) + " " + NumToStr(Time, 0) + "," +
+        i_Direction + "," +
+        NumToStr(i_TradePnL, 2) + "," +
+        NumToStr(i_MAE, 2) + "," +
+        NumToStr(i_MFE, 2) + "," +
+        i_ExitReason + "," +
+        NumToStr(i_Contracts, 0) + NewLine
+    );
+
+    i_PrevNetProfit = NetProfit;
+end;
+
+i_PrevMP = MarketPosition;
