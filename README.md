@@ -6,6 +6,8 @@ Automated system for generating, implementing, and validating intraday futures t
 
 Trading strategy development on proprietary platforms like MultiCharts (PowerLanguage) is slow and error-prone. This system automates the full pipeline from idea to production-ready code using three specialized AI agents working in sequence.
 
+This is a collaborative project. My contributions: system architecture design, analyst agent logic and evaluation criteria, and integration testing.
+
 ```
 User Idea → [Analyst] → [Coder] → [Reviewer] → Ready Strategy
 ```
