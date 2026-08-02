@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multi-Agent Trading Pipeline</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d1117;color:#e6edf3;min-height:100vh;padding:32px 16px}
+.container{max-width:860px;margin:0 auto}
+.header{text-align:center;margin-bottom:40px}
+.header h1{font-size:28px;font-weight:600;color:#58a6ff;margin-bottom:8px}
+.header p{color:#8b949e;font-size:15px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:28px;margin-bottom:24px}
+.card h2{font-size:16px;font-weight:600;margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid #30363d}
+.form-group{margin-bottom:20px}
+label{display:block;font-size:13px;font-weight:500;color:#8b949e;margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em}
+select,textarea{width:100%;background:#0d1117;border:1px solid #30363d;border-radius:8px;color:#e6edf3;font-size:14px;padding:12px 14px;outline:none;transition:border-color .2s}
+select:focus,textarea:focus{border-color:#58a6ff}
+textarea{min-height:120px;resize:vertical;font-family:inherit;line-height:1.5}
+.check-group{display:flex;align-items:center;gap:10px;cursor:pointer}
+.check-group input{width:16px;height:16px;accent-color:#58a6ff;cursor:pointer}
+.btn{width:100%;padding:13px;background:#238636;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;transition:background .2s}
+.btn:hover{background:#2ea043}
+.btn:disabled{background:#21262d;color:#484f58;cursor:not-allowed}
+.loading{display:none;text-align:center;padding:40px;color:#8b949e}
+.spinner{width:32px;height:32px;border:3px solid #21262d;border-top-color:#58a6ff;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 16px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.result-card{display:none}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:20px;font-size:13px;font-weight:600;margin-bottom:16px}
+.ok{background:#1a4731;color:#3fb950}
+.adapted{background:#341a00;color:#d29922}
+.err{background:#3d1a1a;color:#f85149}
+.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}
+.meta-item{background:#0d1117;border:1px solid #21262d;border-radius:8px;padding:12px;text-align:center}
+.meta-item .val{font-size:22px;font-weight:600;color:#58a6ff}
+.meta-item .lbl{font-size:11px;color:#8b949e;text-transform:uppercase;letter-spacing:.04em;margin-top:4px}
+.tabs{display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid #30363d}
+.tab{padding:8px 16px;font-size:13px;font-weight:500;color:#8b949e;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color .2s}
+.tab.active{color:#e6edf3;border-bottom-color:#58a6ff}
+.tab-content{display:none}
+.tab-content.active{display:block}
+.code{background:#0d1117;border:1px solid #21262d;border-radius:8px;padding:16px;font-family:'Cascadia Code','Fira Code','Consolas',monospace;font-size:13px;line-height:1.6;color:#e6edf3;overflow-x:auto;white-space:pre;max-height:500px;overflow-y:auto}
+.text{background:#0d1117;border:1px solid #21262d;border-radius:8px;padding:16px;font-size:13px;line-height:1.6;white-space:pre-wrap;max-height:400px;overflow-y:auto}
+.dl{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;text-decoration:none;transition:background .2s;margin-top:12px;margin-right:8px}
+.dl:hover{background:#30363d}
+.error-msg{display:none;background:#3d1a1a;border:1px solid #f85149;border-radius:8px;padding:16px;color:#f85149;font-size:14px;margin-bottom:16px}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="header">
+<h1>⚡ Multi-Agent Trading Pipeline</h1>
+<p>Analyst → Coder → Reviewer · PowerLanguage / MultiCharts</p>
+</div>
+<div class="card">
+<h2>Strategy Idea</h2>
+<div class="form-group">
+<label>Instrument</label>
+<select id="instrument">
+<option value="MNQ">MNQ — Micro Nasdaq-100</option>
+<option value="MES">MES — Micro S&P 500</option>
+<option value="MGC">MGC — Micro Gold</option>
+<option value="MCL">MCL — Micro Crude Oil</option>
+<option value="MYM">MYM — Micro Dow Jones</option>
+<option value="M2K">M2K — Micro Russell 2000</option>
+</select>
+</div>
+<div class="form-group">
+<label>Trading Idea</label>
+<textarea id="idea" placeholder="Describe your trading idea..."></textarea>
+</div>
+<div class="form-group">
+<label class="check-group">
+<input type="checkbox" id="addLogger">
+<span>Add CSV Logger for optimization</span>
+</label>
+</div>
+<button class="btn" id="btn" onclick="generate()">Generate Strategy</button>
+</div>
+<div class="loading" id="loading"><div class="spinner"></div><div id="loadingText">Analyst is evaluating...</div></div>
+<div class="error-msg" id="errMsg"></div>
+<div class="card result-card" id="resultCard">
+<h2>Result</h2>
+<div id="badge"></div>
+<div class="meta">
+<div class="meta-item"><div class="val" id="mDecision">—</div><div class="lbl">Decision</div></div>
+<div class="meta-item"><div class="val" id="mIter">—</div><div class="lbl">Iterations</div></div>
+<div class="meta-item"><div class="val" id="mLines">—</div><div class="lbl">Lines of Code</div></div>
+</div>
+<div class="tabs">
+<div class="tab active" onclick="showTab('strategy',this)">Strategy Code</div>
+<div class="tab" onclick="showTab('analyst',this)">Analyst</div>
+<div class="tab" onclick="showTab('reviewer',this)">Reviewer</div>
+<div class="tab" id="logTab" style="display:none" onclick="showTab('logger',this)">Logger</div>
+</div>
+<div class="tab-content active" id="tab-strategy"><div class="code" id="stratCode"></div><a class="dl" id="dlStrat" href="#" download>⬇ Download Strategy</a></div>
+<div class="tab-content" id="tab-analyst"><div class="text" id="analystText"></div></div>
+<div class="tab-content" id="tab-reviewer"><div class="text" id="reviewerText"></div></div>
+<div class="tab-content" id="tab-logger"><div class="code" id="logCode"></div><a class="dl" id="dlLog" href="#" download>⬇ Download Logger</a></div>
+</div>
+</div>
+<script>
+const msgs=["Analyst is evaluating...","Coder is generating code...","Reviewer is validating...","Almost done..."];
+let mi=0,mt=null;
+function startMsg(){mi=0;document.getElementById('loadingText').textContent=msgs[0];mt=setInterval(()=>{mi=(mi+1)%msgs.length;document.getElementById('loadingText').textContent=msgs[mi];},4000);}
+function stopMsg(){if(mt)clearInterval(mt);}
+function showTab(name,el){
+document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+document.getElementById('tab-'+name).classList.add('active');
+el.classList.add('active');
+}
+async function generate(){
+const instrument=document.getElementById('instrument').value;
+const idea=document.getElementById('idea').value.trim();
+const addLogger=document.getElementById('addLogger').checked;
+if(!idea){alert('Please describe your trading idea.');return;}
+document.getElementById('btn').disabled=true;
+document.getElementById('loading').style.display='block';
+document.getElementById('resultCard').style.display='none';
+document.getElementById('errMsg').style.display='none';
+startMsg();
+try{
+const r=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instrument,idea,add_logger:addLogger})});
+const result=await r.json();
+stopMsg();
+document.getElementById('loading').style.display='none';
+document.getElementById('btn').disabled=false;
+if(result.error){document.getElementById('errMsg').textContent='Error: '+result.error;document.getElementById('errMsg').style.display='block';return;}
+showResult(result);
+}catch(e){stopMsg();document.getElementById('loading').style.display='none';document.getElementById('btn').disabled=false;document.getElementById('errMsg').textContent='Error: '+e.message;document.getElementById('errMsg').style.display='block;';}
+}
+function showResult(r){
+const card=document.getElementById('resultCard');card.style.display='block';
+const d=r.decision||'UNKNOWN';
+const cls=d==='APPROVED'?'ok':d==='ADAPTED'?'adapted':'err';
+const icon=d==='REJECTED'?'✗':'✓';
+document.getElementById('badge').innerHTML=`<span class="badge ${cls}">${icon} ${d}</span>`;
+document.getElementById('mDecision').textContent=d;
+document.getElementById('mIter').textContent=r.iterations||'—';
+const code=r.strategy_code||'';
+document.getElementById('mLines').textContent=code?code.split('\n').length:'—';
+document.getElementById('stratCode').textContent=code;
+if(code){const b=new Blob([code],{type:'text/plain'});const u=URL.createObjectURL(b);const dl=document.getElementById('dlStrat');dl.href=u;dl.download=`strategy_${r.instrument||'unknown'}.txt`;}
+document.getElementById('analystText').textContent=r.analyst_response||'—';
+document.getElementById('reviewerText').textContent=r.reviewer_response||'—';
+const lc=r.logger_code;
+if(lc){document.getElementById('logTab').style.display='block';document.getElementById('logCode').textContent=lc;const b=new Blob([lc],{type:'text/plain'});const u=URL.createObjectURL(b);const dl=document.getElementById('dlLog');dl.href=u;dl.download=`strategy_${r.instrument||'unknown'}_logger.txt`;}
+else{document.getElementById('logTab').style.display='none';}
+document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+document.getElementById('tab-strategy').classList.add('active');
+document.querySelectorAll('.tab')[0].classList.add('active');
+}
+</script>
+</body>
+</html>
